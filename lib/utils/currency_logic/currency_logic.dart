@@ -3,38 +3,37 @@ import 'package:flutter/foundation.dart';
 import '../../models/currency_model/currency.dart';
 import '../calc_logic/calculator_logic.dart';
 import '../extensions/number_formatter.dart';
+import 'conversion_engine.dart';
 
 typedef CurrencyLabelBuilder =
     String Function(Currency currency, bool isSource);
 
-enum CurrencyActiveDisplay {
-  base,
-  target,
-  equation,
-}
+enum CurrencyActiveDisplay { base, target, equation }
 
 class CurrencyLogic extends ChangeNotifier {
   CurrencyLogic({CalculatorLogic? calculator})
-      : _calculator = calculator ?? CalculatorLogic() {
+    : _calculator = calculator ?? CalculatorLogic() {
     _calculator.addListener(_handleCalculatorChange);
   }
 
   final CalculatorLogic _calculator;
+  static const conversion = ConversionEngine();
 
   Currency? _baseCurrency;
   Currency? _targetCurrency;
   CurrencyActiveDisplay _activeDisplay = CurrencyActiveDisplay.base;
   String _baseInput = '1';
   String _targetInput = '1';
-  bool _replaceActiveInput = false;
-  String _completedEquation = '';
+  bool _replaceActiveInput = true;
   bool _hasOpenEquation = false;
   String _lastResultValue = '1';
   String? _finalResultValue;
 
   CalculatorLogic get calculator => _calculator;
   CurrencyActiveDisplay get activeDisplay => _activeDisplay;
-  Currency? get activeCurrency => _activeDisplay == CurrencyActiveDisplay.target ? _targetCurrency : _baseCurrency;
+  Currency? get activeCurrency => _activeDisplay == CurrencyActiveDisplay.target
+      ? _targetCurrency
+      : _baseCurrency;
   String get activeInputDisplay => _activeInput;
   double? get memoryValue {
     final value = double.tryParse(resultDisplay);
@@ -61,7 +60,7 @@ class CurrencyLogic extends ChangeNotifier {
 
   String get baseValueDisplay {
     if (_activeDisplay == CurrencyActiveDisplay.target) {
-      return _formatDisplayNumber(_convertedTargetToBase);
+      return _convertedTargetToBase ?? '—';
     }
 
     return _baseInput;
@@ -72,7 +71,7 @@ class CurrencyLogic extends ChangeNotifier {
       return _targetInput;
     }
 
-    return _formatDisplayNumber(_convertedBaseToTarget);
+    return _convertedBaseToTarget ?? '—';
   }
 
   String get resultDisplay {
@@ -114,22 +113,28 @@ class CurrencyLogic extends ChangeNotifier {
   static String _defaultLabel(Currency currency, bool isSource) =>
       '${isSource ? 'from' : 'to'}: ${currency.valueName}';
 
-  String rateDisplay(
-    Currency base,
-    Currency target, {
-    int decimalPlaces = 4,
-  }) {
-    final rate = conversionRate(base, target);
-    return '1 ${base.codeIso} = '
-        '${rate.toStringAsFixed(decimalPlaces)} ${target.codeIso}';
+  String rateDisplay(Currency base, Currency target, {int decimalPlaces = 4}) {
+    final rate = conversion.convert(
+      '1',
+      base,
+      target,
+      decimalPlaces: decimalPlaces,
+      fixed: true,
+    );
+    if (rate == null) return '—';
+    final preciseRate = conversion.convert(
+      '1',
+      base,
+      target,
+      decimalPlaces: 12,
+    );
+    final displayedRate = double.tryParse(rate) == 0 ? preciseRate : rate;
+    return '1 ${base.codeIso} = $displayedRate ${target.codeIso}';
   }
 
-  void updateCurrencies({
-    required Currency base,
-    required Currency target,
-  }) {
-    final didChange = _baseCurrency?.codeIso != base.codeIso ||
-        _targetCurrency?.codeIso != target.codeIso;
+  void updateCurrencies({required Currency base, required Currency target}) {
+    final didChange = _baseCurrency != base || _targetCurrency != target;
+    if (didChange) _finalResultValue = null;
 
     _baseCurrency = base;
     _targetCurrency = target;
@@ -143,9 +148,14 @@ class CurrencyLogic extends ChangeNotifier {
     if (_activeDisplay == display) {
       return;
     }
-    if (display == CurrencyActiveDisplay.equation) return;
-    if (_activeDisplay == CurrencyActiveDisplay.base && display == CurrencyActiveDisplay.target) _targetInput = targetValueDisplay;
-    if (_activeDisplay == CurrencyActiveDisplay.target && display == CurrencyActiveDisplay.base) _baseInput = baseValueDisplay;
+    if (_activeDisplay == CurrencyActiveDisplay.base &&
+        display == CurrencyActiveDisplay.target) {
+      _targetInput = _convertedBaseToTarget ?? '0';
+    }
+    if (_activeDisplay == CurrencyActiveDisplay.target &&
+        display == CurrencyActiveDisplay.base) {
+      _baseInput = _convertedTargetToBase ?? '0';
+    }
     _activeDisplay = display;
     _replaceActiveInput = true;
     notifyListeners();
@@ -153,10 +163,16 @@ class CurrencyLogic extends ChangeNotifier {
 
   void toggleActiveDisplay({required bool next}) {
     if (_activeDisplay == CurrencyActiveDisplay.equation) {
-      setActiveDisplay(next ? CurrencyActiveDisplay.base : CurrencyActiveDisplay.target);
+      setActiveDisplay(
+        next ? CurrencyActiveDisplay.base : CurrencyActiveDisplay.target,
+      );
       return;
     }
-    setActiveDisplay(_activeDisplay == CurrencyActiveDisplay.base ? CurrencyActiveDisplay.target : CurrencyActiveDisplay.base);
+    setActiveDisplay(
+      _activeDisplay == CurrencyActiveDisplay.base
+          ? CurrencyActiveDisplay.target
+          : CurrencyActiveDisplay.base,
+    );
   }
 
   void handleKeyPress(String value) {
@@ -169,7 +185,11 @@ class CurrencyLogic extends ChangeNotifier {
       return;
     }
     if (_activeDisplay == CurrencyActiveDisplay.equation) {
-      if (value == '=') _finishEquation(); else _calculator.multifunction(value);
+      if (value == '=') {
+        _finishEquation();
+      } else {
+        _calculator.multifunction(value);
+      }
       return;
     }
 
@@ -189,7 +209,6 @@ class CurrencyLogic extends ChangeNotifier {
       _commitConvertedValueToEquation(value);
       return;
     }
-
   }
 
   void delete() {
@@ -199,33 +218,23 @@ class CurrencyLogic extends ChangeNotifier {
     }
 
     final current = _activeInput;
-    _activeInput = _replaceActiveInput || current.length <= 1 ? '1' : current.substring(0, current.length - 1);
+    _activeInput = _replaceActiveInput || current.length <= 1
+        ? '1'
+        : current.substring(0, current.length - 1);
     _replaceActiveInput = false;
     notifyListeners();
   }
 
   void clear() {
-    _baseInput = '1';
-    _targetInput = '1';
+    _baseInput = '0';
+    _targetInput = '0';
     _replaceActiveInput = true;
-    _completedEquation = '';
     _hasOpenEquation = false;
     _lastResultValue = '1';
     _finalResultValue = null;
     _activeDisplay = CurrencyActiveDisplay.base;
     _calculator.clear();
     notifyListeners();
-  }
-
-  double conversionRate(Currency source, Currency destination) {
-    final sourceRate = _ratePerUnitInPln(source);
-    final destinationRate = _ratePerUnitInPln(destination);
-
-    if (sourceRate == 0 || destinationRate == 0) {
-      return 0;
-    }
-
-    return sourceRate / destinationRate;
   }
 
   @override
@@ -250,24 +259,20 @@ class CurrencyLogic extends ChangeNotifier {
     }
   }
 
-  double get _convertedBaseToTarget {
+  String? get _convertedBaseToTarget {
     final base = _baseCurrency;
     final target = _targetCurrency;
-    if (base == null || target == null) {
-      return 0;
-    }
-
-    return _parseInput(_baseInput) * conversionRate(base, target);
+    return base == null || target == null
+        ? null
+        : conversion.convert(_baseInput, base, target);
   }
 
-  double get _convertedTargetToBase {
+  String? get _convertedTargetToBase {
     final base = _baseCurrency;
     final target = _targetCurrency;
-    if (base == null || target == null) {
-      return 0;
-    }
-
-    return _parseInput(_targetInput) * conversionRate(target, base);
+    return base == null || target == null
+        ? null
+        : conversion.convert(_targetInput, target, base);
   }
 
   void _appendDigit(String value) {
@@ -285,7 +290,11 @@ class CurrencyLogic extends ChangeNotifier {
   void _appendDecimalSeparator() {
     _finalResultValue = null;
     final current = _activeInput;
-    if (_replaceActiveInput) { _activeInput = '0.'; _replaceActiveInput = false; return; }
+    if (_replaceActiveInput) {
+      _activeInput = '0.';
+      _replaceActiveInput = false;
+      return;
+    }
     if (current.contains('.')) {
       return;
     }
@@ -298,26 +307,19 @@ class CurrencyLogic extends ChangeNotifier {
         ? _convertedTargetToBase
         : _convertedBaseToTarget;
 
-    if (operator == '=') {
-      if (_hasOpenEquation) _calculator.onOperator('+');
+    if (value == null) return;
+
+    if (!_hasOpenEquation || !_replaceActiveInput) {
       _appendNumberToCalculator(value);
+    }
+    if (operator == '=') {
       _finishEquation();
       return;
-    } else {
-      if (_hasOpenEquation) {
-        _calculator.onOperator(operator);
-        _appendNumberToCalculator(value);
-      } else {
-        _lastResultValue = _formatDisplayNumber(value);
-        _appendNumberToCalculator(value);
-        _calculator.onOperator(operator);
-        _hasOpenEquation = true;
-      }
-      _completedEquation = '';
     }
-
+    _calculator.onOperator(operator);
+    _hasOpenEquation = true;
+    _replaceActiveInput = true;
     _finalResultValue = null;
-    _activeDisplay = CurrencyActiveDisplay.equation;
     notifyListeners();
   }
 
@@ -327,17 +329,14 @@ class CurrencyLogic extends ChangeNotifier {
     _baseInput = '1';
     _targetInput = '1';
     _replaceActiveInput = true;
-    _completedEquation = '';
     _hasOpenEquation = false;
     _activeDisplay = CurrencyActiveDisplay.base;
     _calculator.clear();
     notifyListeners();
   }
 
-
-  void _appendNumberToCalculator(double value) {
-    final formatted = _formatCalculatorNumber(value);
-    for (final char in formatted.split('')) {
+  void _appendNumberToCalculator(String value) {
+    for (final char in value.split('')) {
       if (char == '-') {
         _calculator.onPlusMinus();
       } else if (char == '.') {
@@ -348,32 +347,8 @@ class CurrencyLogic extends ChangeNotifier {
     }
   }
 
-  double _ratePerUnitInPln(Currency currency) {
-    final latestRate = currency.currencyValues.isEmpty
-        ? 0
-        : currency.currencyValues.last.numericValue;
-
-    if (currency.qty == 0) {
-      return 0;
-    }
-
-    return latestRate / currency.qty;
-  }
-
-  double _parseInput(String value) {
-    return double.tryParse(value) ?? 0;
-  }
-
   String _formatDisplayNumber(double value) {
     return numberFormatter(value, decimalPlaces: 10);
-  }
-
-  String _formatCalculatorNumber(double value) {
-    return numberFormatter(
-      value,
-      decimalPlaces: 10,
-      useScientificNotation: false,
-    );
   }
 
   bool _isDigit(String value) {

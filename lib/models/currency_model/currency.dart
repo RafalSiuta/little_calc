@@ -8,6 +8,13 @@ class Currency {
     required this.symbol,
     required this.flagImg,
     required this.currencyValues,
+    this.category = 'currency',
+    this.unit = 'one',
+    this.rateProvider,
+    this.effectiveDate,
+    this.fetchedAt,
+    this.expiresAt,
+    this.purgeAfter,
   });
 
   final String id;
@@ -18,6 +25,17 @@ class Currency {
   final String symbol;
   final String flagImg;
   final List<CurrencyValue> currencyValues;
+
+  final String category;
+  final String unit;
+  final String? rateProvider;
+  final String? effectiveDate;
+  final DateTime? fetchedAt;
+  final DateTime? expiresAt;
+  final DateTime? purgeAfter;
+
+  bool get isAvailable => purgeAfter?.isAfter(DateTime.now()) ?? true;
+  bool get isStale => !(expiresAt?.isAfter(DateTime.now()) ?? true);
 
   factory Currency.fromJson(Map<String, dynamic> json) {
     return Currency(
@@ -43,9 +61,7 @@ class Currency {
       'code_iso': codeIso,
       'symbol': symbol,
       'flag_img': flagImg,
-      'currency_values': [
-        for (final value in currencyValues) value.toJson(),
-      ],
+      'currency_values': [for (final value in currencyValues) value.toJson()],
     };
   }
 }
@@ -74,10 +90,6 @@ class CurrencyValue {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'date': date,
-      'value': value,
-    };
+    return {'id': id, 'date': date, 'value': value};
   }
 }

@@ -32,3 +32,19 @@ files and the JKS out of Git. On this Windows machine, run
 synchronizes the version from `pubspec.yaml`, and creates the signed AAB.
 Verify the resulting AAB and Play Console version before uploading. The current
 Flutter Android build has minimum SDK 24; the old Java APK had minimum SDK 21.
+
+## Lokalne API kursów
+
+Uruchom synchronizację w repozytorium currency_app i wystartuj lokalne API.
+BixCalc domyślnie używa 127.0.0.1:8000 na desktopie oraz 10.0.2.2:8000
+na emulatorze Androida. Inny adres ustaw przez BIXCALC_API_URL.
+
+~~~powershell
+flutter run -d windows --dart-define=BIXCALC_API_URL=http://127.0.0.1:8001
+~~~
+
+W zakładce **Waluty** oba selektory konwertera zawierają waluty, metale i krypto.
+Zakładki metali i krypto pokazują ostatnie ceny w wybranej walucie prezentacji.
+Po pierwszym poprawnym pobraniu aplikacja zapisuje jeden snapshot w
+SharedPreferences i używa go po restarcie także bez połączenia z API.
+Przycisk odświeżania ponawia pobranie bieżącego snapshotu.

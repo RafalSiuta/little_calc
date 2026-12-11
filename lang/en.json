@@ -1,5 +1,14 @@
 {
+  "rates": {
+    "display_currency": "Display currency",
+    "display_currency_unavailable": "The selected currency is unavailable",
+    "offline": "Offline — last available rates",
+    "unavailable": "Rates unavailable",
+    "refresh": "Refresh rates",
+    "stale": "Stale"
+  },
   "navigation": {
+    "currencies": "currencies",
     "calculator": "calculator",
     "units": "units",
     "settings": "settings"

@@ -148,6 +148,20 @@ class CurrencyFlag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.calcTheme;
+    if (currency.category != 'currency') {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: Icon(
+          currency.category == 'metal'
+              ? Icons.diamond_outlined
+              : Icons.currency_bitcoin,
+          size: height,
+          color: theme.text,
+        ),
+      );
+    }
+    if (currency.flagImg.isEmpty) return SizedBox(width: width, height: height);
     return Container(
       width: width,
       height: height,

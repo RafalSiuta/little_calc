@@ -31,6 +31,7 @@ class _CurrencyCardState extends State<CurrencyCard> {
   Widget build(BuildContext context) {
     final theme = context.calcTheme;
     final values = widget.currency.currencyValues;
+    final hasTrend = values.length >= 2;
     final isRising =
         values.length < 2 ||
         values.last.numericValue >= values[values.length - 2].numericValue;
@@ -45,9 +46,8 @@ class _CurrencyCardState extends State<CurrencyCard> {
         highlightColor: Colors.transparent,
         hoverColor: Colors.transparent,
         child: Container(
-          height: 82,
           width: double.infinity,
-          constraints: const BoxConstraints(maxWidth: 406),
+          constraints: const BoxConstraints(minHeight: 82, maxWidth: 406),
           padding: EdgeInsets.symmetric(
             horizontal: theme.paddingSmall,
             vertical: theme.basePadding,
@@ -105,11 +105,12 @@ class _CurrencyCardState extends State<CurrencyCard> {
                       ),
                     ),
                     const SizedBox(width: 5),
-                    Icon(
-                      isRising ? Icons.arrow_upward : Icons.arrow_downward,
-                      color: valueColor,
-                      size: 24,
-                    ),
+                    if (hasTrend)
+                      Icon(
+                        isRising ? Icons.arrow_upward : Icons.arrow_downward,
+                        color: valueColor,
+                        size: 24,
+                      ),
                   ],
                 ),
               ),
@@ -132,6 +133,7 @@ class _CurrencyCardLabel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           children: [
@@ -151,7 +153,7 @@ class _CurrencyCardLabel extends StatelessWidget {
               Icon(Icons.arrow_drop_down, color: theme.text, size: 24),
           ],
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 3),
         Text(
           context.tr(
             'currency.names.${currency.codeIso}',
@@ -164,9 +166,40 @@ class _CurrencyCardLabel extends StatelessWidget {
             fontSize: 10.32,
           ),
         ),
+        if (currency.effectiveDate != null)
+          Tooltip(
+            message: rateDetails(context, currency),
+            child: Text(
+              rateDetails(context, currency),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
       ],
     );
   }
+}
+
+String rateDetails(
+  BuildContext context,
+  Currency instrument, {
+  Currency? dependency,
+}) {
+  final date = instrument.effectiveDate;
+  final provider = switch (instrument.rateProvider) {
+    'nbp' => 'NBP',
+    'frankfurter' => 'Frankfurter',
+    _ => null,
+  };
+  return [
+    if (date != null) date,
+    if (provider != null) provider,
+    if (dependency?.effectiveDate != null && dependency!.effectiveDate != date)
+      '${dependency.codeIso} ${dependency.effectiveDate}',
+    if (instrument.isStale || (dependency?.isStale ?? false))
+      context.tr('rates.stale'),
+  ].join(' · ');
 }
 
 class _CurrencyChart extends StatelessWidget {

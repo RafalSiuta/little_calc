@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/internationalization/i18n_extension.dart';
 import '../../utils/styles/theme.dart';
+import '../../widgets/displays/display_currency_picker.dart';
 
 class SetsCurrencyPage extends StatelessWidget {
   const SetsCurrencyPage({Key? key}) : super(key: key);
@@ -14,9 +15,16 @@ class SetsCurrencyPage extends StatelessWidget {
       alignment: Alignment.topLeft,
       child: Padding(
         padding: EdgeInsets.all(calcTheme.basePadding),
-        child: Text(
-          context.tr('settings.currency'),
-          style: calcTheme.settingsTitleTextStyle,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.tr('settings.currency'),
+              style: calcTheme.settingsTitleTextStyle,
+            ),
+            const DisplayCurrencyPicker(),
+          ],
         ),
       ),
     );

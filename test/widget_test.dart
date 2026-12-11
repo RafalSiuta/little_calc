@@ -1,3 +1,5 @@
+import 'support/rates_fixture.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,7 +104,7 @@ void main() {
     await tester.tap(key('MR'), warnIfMissed: false);
     expect(units.sourceValue, '1');
 
-    await tester.tap(find.byTooltip('historia'));
+    await tester.tap(find.byTooltip('ustawienia'));
     await tester.tap(find.byTooltip('kalkulator'));
     await tester.pump(const Duration(milliseconds: 120));
     expect(key('MR').hitTestable(), findsNothing);
@@ -119,7 +121,7 @@ void main() {
     expect(units.sourceValue, '4');
     expect(calculator.memoryValue, 7);
 
-    await tester.tap(find.byTooltip('historia'));
+    await tester.tap(find.byTooltip('ustawienia'));
     await tester.pumpAndSettle();
     expect(keyboard, findsNothing);
     await tester.tap(find.byTooltip('jednostki'));
@@ -375,7 +377,9 @@ Future<MyApp> _prepareApp(WidgetTester tester) async {
   final dispatcher = tester.binding.platformDispatcher;
   dispatcher.localesTestValue = const [Locale('pl', 'PL')];
   addTearDown(dispatcher.clearLocalesTestValue);
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({
+    CurrenciesProvider.snapshotCacheKey: fixtureSnapshot(),
+  });
 
   final localizations = await tester.runAsync(AppLocalizations.loadDelegate);
   final preferences = await SharedPreferences.getInstance();

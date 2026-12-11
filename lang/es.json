@@ -1,5 +1,14 @@
 {
+  "rates": {
+    "display_currency": "Moneda de visualización",
+    "display_currency_unavailable": "La moneda seleccionada no está disponible",
+    "offline": "Sin conexión — últimos tipos disponibles",
+    "unavailable": "Tipos no disponibles",
+    "refresh": "Actualizar tipos",
+    "stale": "Desactualizado"
+  },
   "navigation": {
+    "currencies": "divisas",
     "calculator": "calculadora",
     "units": "unidades",
     "settings": "ajustes"

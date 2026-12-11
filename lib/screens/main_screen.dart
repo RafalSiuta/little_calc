@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/nav_model/nav_model.dart';
 import '../models/screen_model/screen_model.dart';
 import '../providers/calculator_memory_provider.dart';
+import '../providers/currencies_provider.dart';
 import '../providers/theme_settings_provider.dart';
 import '../providers/window_layout_provider.dart';
 import '../utils/calc_logic/calculator_logic.dart';
@@ -20,6 +21,7 @@ import '../widgets/keyboards/scientific_calculator_keyboard.dart';
 import '../widgets/options/calculator_options_bar.dart';
 import '../widgets/window/window_title_bar.dart';
 import 'calc_page/calc_page.dart';
+import 'currency_page/currency_page.dart';
 import 'sets_page/sets_page.dart';
 import 'unit_convert_page/unit_convert_page.dart';
 
@@ -34,11 +36,6 @@ enum _KeyboardLayout {
       : AppDimens.calculatorKeyboardHeight(isExpanded: this == scientific);
 }
 
-// When restoring History, add HistoryPage with no shared keypad, like settings.
-// When restoring Currencies, share the converter keypad layout with units.
-// Show it only on the conversion tab when currencies are loaded. Route input
-// through the shared memory handler to CurrenciesProvider.currencyLogic, and
-// restore the saved tab and the keypad lock while the tab is changing.
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
@@ -57,6 +54,16 @@ class _MainScreenState extends State<MainScreen>
   ScreenModel? _outgoingPage;
   final Set<ScreenModel> _expandedMobilePages = {};
   bool _showHyperbolicFunctions = false;
+  int _lastCurrencyTab = 0;
+  int? _currencyTab = 0;
+
+  void _onCurrencyTabChanged(int? index) {
+    if (_currentPage != ScreenModel.currencies || _currencyTab == index) return;
+    setState(() {
+      _currencyTab = index;
+      if (index != null) _lastCurrencyTab = index;
+    });
+  }
 
   bool get _keyboardIsLocked => _outgoingPage != null;
 
@@ -92,6 +99,7 @@ class _MainScreenState extends State<MainScreen>
       _requestedPage = page;
       _outgoingPage = _currentPage;
       _currentPage = page;
+      if (page == ScreenModel.currencies) _currencyTab = _lastCurrencyTab;
     });
     _transition.duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -136,8 +144,13 @@ class _MainScreenState extends State<MainScreen>
     return switch (page) {
       ScreenModel.calculator =>
         isExpanded ? _KeyboardLayout.scientific : _KeyboardLayout.compact,
-      ScreenModel.units when !isExpanded => _KeyboardLayout.compact,
-      ScreenModel.units =>
+      ScreenModel.currencies
+          when _currencyTab != 0 ||
+              context.read<CurrenciesProvider>().instruments.isEmpty =>
+        _KeyboardLayout.hidden,
+      ScreenModel.units ||
+      ScreenModel.currencies when !isExpanded => _KeyboardLayout.compact,
+      ScreenModel.units || ScreenModel.currencies =>
         SystemHelper.isMobileSystem
             ? _KeyboardLayout.hidden
             : _KeyboardLayout.desktopConverter,
@@ -168,6 +181,15 @@ class _MainScreenState extends State<MainScreen>
         );
       case ScreenModel.units:
         final logic = context.read<UnitConverterLogic>();
+        _applyKey(
+          key,
+          logic.memoryValue,
+          logic.recallMemoryValue,
+          logic.handleKeyPress,
+        );
+      case ScreenModel.currencies:
+        if (_currencyTab != 0) return;
+        final logic = context.read<CurrenciesProvider>().currencyLogic;
         _applyKey(
           key,
           logic.memoryValue,
@@ -210,6 +232,13 @@ class _MainScreenState extends State<MainScreen>
         isExpanded: isExpanded,
         keyboardHeight: keyboard.height,
         onToggleLayout: toggleLayout,
+      ),
+      ScreenModel.currencies => CurrencyPage(
+        isExpanded: isExpanded,
+        keyboardHeight: keyboard.height,
+        onToggleLayout: toggleLayout,
+        initialTab: _lastCurrencyTab,
+        onTabChanged: _onCurrencyTabChanged,
       ),
       ScreenModel.settings => const SetsPage(),
     };
@@ -293,6 +322,9 @@ class _MainScreenState extends State<MainScreen>
     final themeSettings = context.watch<ThemeSettingsProvider>();
     final calcTheme = context.calcTheme;
     final outgoingPage = _outgoingPage;
+    context.select<CurrenciesProvider, bool>(
+      (provider) => provider.instruments.isNotEmpty,
+    );
     final keyboard = _keyboardLayout(_currentPage, windowLayout);
     final outgoingKeyboard = outgoingPage == null
         ? keyboard

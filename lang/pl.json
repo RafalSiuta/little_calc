@@ -1,5 +1,14 @@
 {
+  "rates": {
+    "display_currency": "Waluta prezentacji",
+    "display_currency_unavailable": "Wybrana waluta jest niedostępna",
+    "offline": "Offline — ostatnie dostępne kursy",
+    "unavailable": "Kursy niedostępne",
+    "refresh": "Odśwież kursy",
+    "stale": "Nieaktualne"
+  },
   "navigation": {
+    "currencies": "waluty",
     "calculator": "kalkulator",
     "units": "jednostki",
     "settings": "ustawienia"

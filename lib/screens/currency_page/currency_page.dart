@@ -16,7 +16,7 @@ import '../../widgets/buttons/option_icon_button.dart';
 import '../../widgets/cards/currency_card.dart';
 import '../../widgets/displays/currency_choice_display.dart';
 import '../../widgets/displays/currency_equation_display.dart';
-import '../../widgets/displays/date_header.dart';
+import '../../widgets/displays/display_currency_picker.dart';
 import '../../widgets/nav/calc_tab_bar/calc_tab_bar.dart';
 
 class CurrencyPage extends StatefulWidget {
@@ -76,6 +76,18 @@ class _CurrencyPageState extends State<CurrencyPage>
     widget.onTabChanged(tab);
   }
 
+  void _convertAsset(Currency asset) {
+    final provider = context.read<CurrenciesProvider>();
+    provider.setBaseCurrency(asset);
+    final target = provider.displayCurrency;
+    if (target != null) provider.setTargetCurrency(target);
+    provider.currencyLogic.setActiveDisplay(CurrencyActiveDisplay.base);
+    if (widget.isExpanded && SystemHelper.isMobileSystem) {
+      widget.onToggleLayout();
+    }
+    _tabController.animateTo(0);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -111,8 +123,8 @@ class _CurrencyPageState extends State<CurrencyPage>
                 isExpanded: widget.isExpanded,
                 keyboardHeight: widget.keyboardHeight,
               ),
-              _PlaceholderPage(title: context.tr('pages.commodities')),
-              _PlaceholderPage(title: context.tr('pages.crypto')),
+              _AssetRates(category: 'metal', onConvert: _convertAsset),
+              _AssetRates(category: 'crypto', onConvert: _convertAsset),
             ],
           ),
         ),
@@ -142,16 +154,15 @@ class _CurrenciesTab extends StatelessWidget {
     }
 
     if (!hasCurrencies) {
-      return _PlaceholderPage(title: context.tr('pages.currencies'));
+      return const Center(child: _RatesStatus(showUnavailable: true));
     }
 
     final converter = _CurrencyConverter(keyboardHeight: keyboardHeight);
+    final Widget content;
     if (SystemHelper.isMobileSystem) {
-      return isExpanded ? const _MobileCurrenciesOverview() : converter;
-    }
-
-    if (isExpanded) {
-      return Row(
+      content = isExpanded ? const _MobileCurrenciesOverview() : converter;
+    } else if (isExpanded) {
+      content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Expanded(
@@ -160,9 +171,16 @@ class _CurrenciesTab extends StatelessWidget {
           Expanded(child: converter),
         ],
       );
+    } else {
+      content = converter;
     }
-
-    return converter;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _RatesStatus(),
+        Expanded(child: content),
+      ],
+    );
   }
 }
 
@@ -188,9 +206,9 @@ class _MobileCurrenciesOverview extends StatelessWidget {
         separatorBuilder: (_, _) => SizedBox(height: calcTheme.itemSpacing),
         itemBuilder: (context, index) {
           if (index == 0) {
-            return StaggeredEntrance(
+            return const StaggeredEntrance(
               position: 0,
-              child: _CurrencyListHeader(onAddPressed: () {}),
+              child: DisplayCurrencyPicker(),
             );
           }
           final currency = currencies[index - 1];
@@ -226,7 +244,7 @@ class _CurrenciesList extends StatelessWidget {
 
     return Column(
       children: [
-        _CurrencyListHeader(onAddPressed: () {}),
+        const DisplayCurrencyPicker(),
         SizedBox(height: calcTheme.itemSpacing),
         Expanded(
           child: AnimationLimiter(
@@ -256,35 +274,6 @@ class _CurrenciesList extends StatelessWidget {
   }
 }
 
-class _CurrencyListHeader extends StatelessWidget {
-  const _CurrencyListHeader({Key? key, required this.onAddPressed})
-    : super(key: key);
-
-  final VoidCallback onAddPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final calcTheme = context.calcTheme;
-    return Padding(
-      padding: SystemHelper.isMobileSystem
-          ? EdgeInsets.zero
-          : EdgeInsets.symmetric(horizontal: calcTheme.basePadding),
-      child: Row(
-        children: [
-          const Expanded(child: DateHeader()),
-          OptionIconButton(
-            icon: Icons.add,
-            tooltip: context.tr('actions.add_currency'),
-            isActive: false,
-            usePressedAccent: true,
-            onPressed: onAddPressed,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _CurrencyConverter extends StatelessWidget {
   const _CurrencyConverter({required this.keyboardHeight});
 
@@ -307,9 +296,10 @@ class _CurrencyConverter extends StatelessWidget {
         'currency.names.${currency.codeIso}',
         fallback: currency.valueName,
       );
+      final label = currency.unit == 'troy_ounce' ? '$name (oz t)' : name;
       return context.tr(
         isSource ? 'currency.from' : 'currency.to',
-        args: {'currency': name},
+        args: {'currency': label},
       );
     }
 
@@ -320,7 +310,7 @@ class _CurrencyConverter extends StatelessWidget {
       child: _CurrencyDisplay(
         base: base,
         target: target,
-        currencies: provider.currencies,
+        currencies: provider.instruments,
         baseValue: provider.formatCurrencyValue(logic.baseValueDisplay),
         targetValue: provider.formatCurrencyValue(logic.targetValueDisplay),
         baseLabel: logic.baseLabel(base, target, builder: currencyLabel),
@@ -508,13 +498,11 @@ class _CurrencyInfoDisplay extends StatelessWidget {
     required this.rateDisplay,
     required this.onSwapCurrencies,
     required this.onBackspace,
-    this.showActions = true,
   }) : super(key: key);
 
   final String rateDisplay;
   final VoidCallback onSwapCurrencies;
   final VoidCallback onBackspace;
-  final bool showActions;
 
   @override
   Widget build(BuildContext context) {
@@ -542,67 +530,119 @@ class _CurrencyInfoDisplay extends StatelessWidget {
             ],
           ),
         ),
-        if (showActions)
-          Row(
-            spacing: itemSpacing,
-            children: [
-              OptionIconButton(
-                icon: Icons.autorenew,
-                tooltip: context.tr('actions.swap_currencies'),
-                isActive: false,
-                usePressedAccent: true,
-                onPressed: onSwapCurrencies,
-              ),
-              Consumer<CurrenciesProvider>(
-                builder: (context, provider, child) {
-                  return OptionIconButton(
-                    icon: Icons.arrow_upward,
-                    tooltip: context.tr('actions.previous_value'),
-                    isActive: false,
-                    usePressedAccent: true,
-                    onPressed: () => provider.toggleActiveDisplay(next: false),
-                  );
-                },
-              ),
-              Consumer<CurrenciesProvider>(
-                builder: (context, provider, child) {
-                  return OptionIconButton(
-                    icon: Icons.arrow_downward,
-                    tooltip: context.tr('actions.next_value'),
-                    isActive: false,
-                    usePressedAccent: true,
-                    onPressed: () => provider.toggleActiveDisplay(next: true),
-                  );
-                },
-              ),
-              OptionIconButton(
-                icon: Icons.backspace_outlined,
-                tooltip: context.tr('actions.delete'),
-                isActive: false,
-                usePressedAccent: true,
-                onPressed: onBackspace,
-              ),
-            ],
+        Row(
+          spacing: itemSpacing,
+          children: [
+            OptionIconButton(
+              icon: Icons.autorenew,
+              tooltip: context.tr('actions.swap_currencies'),
+              isActive: false,
+              usePressedAccent: true,
+              onPressed: onSwapCurrencies,
+            ),
+            Consumer<CurrenciesProvider>(
+              builder: (context, provider, child) {
+                return OptionIconButton(
+                  icon: Icons.arrow_upward,
+                  tooltip: context.tr('actions.previous_value'),
+                  isActive: false,
+                  usePressedAccent: true,
+                  onPressed: () => provider.toggleActiveDisplay(next: false),
+                );
+              },
+            ),
+            Consumer<CurrenciesProvider>(
+              builder: (context, provider, child) {
+                return OptionIconButton(
+                  icon: Icons.arrow_downward,
+                  tooltip: context.tr('actions.next_value'),
+                  isActive: false,
+                  usePressedAccent: true,
+                  onPressed: () => provider.toggleActiveDisplay(next: true),
+                );
+              },
+            ),
+            OptionIconButton(
+              icon: Icons.backspace_outlined,
+              tooltip: context.tr('actions.delete'),
+              isActive: false,
+              usePressedAccent: true,
+              onPressed: onBackspace,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _AssetRates extends StatelessWidget {
+  const _AssetRates({required this.category, required this.onConvert});
+
+  final String category;
+  final ValueChanged<Currency> onConvert;
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<CurrenciesProvider>();
+    final items = provider.instruments.where(
+      (item) => item.category == category,
+    );
+    return ListView(
+      padding: EdgeInsets.all(context.calcTheme.basePadding),
+      children: [
+        const DisplayCurrencyPicker(),
+        _RatesStatus(showUnavailable: items.isEmpty && !provider.isLoading),
+        if (provider.isLoading && items.isEmpty)
+          const Center(child: CircularProgressIndicator()),
+        for (final item in items)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              category == 'metal'
+                  ? Icons.diamond_outlined
+                  : Icons.currency_bitcoin,
+            ),
+            title: Text('${item.codeIso} · ${item.valueName}'),
+            subtitle: Text(
+              rateDetails(context, item, dependency: provider.displayCurrency),
+            ),
+            trailing: Text(
+              '${provider.priceInDisplayCurrency(item)} ${provider.displayCurrencyCode}'
+              '${item.unit == 'troy_ounce' ? ' / oz t' : ''}',
+            ),
+            onTap: () => onConvert(item),
           ),
       ],
     );
   }
 }
 
-class _PlaceholderPage extends StatelessWidget {
-  const _PlaceholderPage({Key? key, required this.title}) : super(key: key);
+class _RatesStatus extends StatelessWidget {
+  const _RatesStatus({this.showUnavailable = false});
 
-  final String title;
+  final bool showUnavailable;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      alignment: Alignment.center,
-      child: Text(title, style: context.calcTheme.placeholderTextStyle),
+    final provider = context.watch<CurrenciesProvider>();
+    final message = provider.isOffline
+        ? 'rates.offline'
+        : showUnavailable || provider.errorMessage != null
+        ? 'rates.unavailable'
+        : null;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        if (message != null) Flexible(child: Text(context.tr(message))),
+        IconButton(
+          tooltip: context.tr('rates.refresh'),
+          onPressed: provider.isLoading ? null : provider.loadCurrencies,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
     );
   }
 }
 
-String _currencyGlyph(Currency currency) {
-  return currency.symbol;
-}
+String _currencyGlyph(Currency currency) => currency.symbol;

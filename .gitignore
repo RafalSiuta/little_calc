@@ -4,6 +4,8 @@
 *.pyc
 *.swp
 .DS_Store
+._*
+Thumbs.db
 .atom/
 .buildlog/
 .history
@@ -15,10 +17,9 @@
 *.iws
 .idea/
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+.vscode/
+.codex/
+.agents/
 
 # Flutter/Dart/Pub related
 **/doc/api/
@@ -47,11 +48,32 @@ app.*.map.json
 /android/app/release
 /android/build/
 
-# Local logic reference
-logic_description.txt
+# Local notes and instructions
+/notes/
 notes.txt
+*_note.txt
+logic_description.txt
 examples.json
-/notes/config_notes.txt
-/notes/signing_credentials.properties
+AGENTS.md
+info.md
+README_API.md
+instructions.md
+commands.md
+*.local.md
+
+# Local settings and signing files
+.env
+.env.*
+!.env.example
+!.env.*.example
+.envrc
+config.local.*
+*.local.json
+*.local.yaml
+*.local.yml
+/android/local.properties
 /android/key.properties
 *.jks
+*.keystore
+*.p12
+*.mobileprovision
