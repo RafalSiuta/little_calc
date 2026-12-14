@@ -18,7 +18,8 @@ class CurrencyEquationDisplay extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      constraints: const BoxConstraints(minHeight: 29),
+      alignment: Alignment.centerRight,
       decoration: BoxDecoration(
         border: isActive
             ? Border(

@@ -69,6 +69,8 @@ flutter:
     - lang/
     - assets/data/flags.json
     - assets/data/flags_img/
+    - assets/data/crypto_img/
+    - assets/data/metals_img/
     - assets/images/
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg

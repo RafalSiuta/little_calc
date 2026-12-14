@@ -23,6 +23,7 @@ import 'package:bixcalc/widgets/animations/calculation_completion.dart';
 import 'package:bixcalc/widgets/animations/display_motion.dart';
 import 'package:bixcalc/widgets/cards/currency_card.dart';
 import 'package:bixcalc/widgets/displays/calculator_display.dart';
+import 'package:bixcalc/widgets/displays/currency_choice_display.dart';
 import 'package:bixcalc/widgets/displays/unit_converter_display.dart';
 import 'package:bixcalc/widgets/keyboards/calculator_keyboard.dart';
 
@@ -173,7 +174,94 @@ void main() {
     expect(tester.element(reveal), same(revealElement));
   });
 
-  testWidgets('routes currency recall and hides the keypad on other tabs', (
+  testWidgets(
+    'keeps the keypad mounted and routes input to each currency tab',
+    (tester) async {
+      final app = await _prepareApp(tester);
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+
+      final screen = tester.element(find.byType(MainScreen));
+      final currencies = await _loadCurrencies(tester, screen);
+      expect(currencies.currencies, isNotEmpty);
+
+      final keyboard = find.byType(CalculatorKeyboard);
+      Finder key(String label) =>
+          find.descendant(of: keyboard, matching: find.text(label));
+
+      await tester.tap(key('5'));
+      await tester.tap(key('M+'));
+      await tester.tap(find.byTooltip('waluty'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('MR'));
+      expect(currencies.currencyLogic.activeInputDisplay, '5');
+
+      final keypad = tester.element(keyboard);
+      final keypadPosition = tester.getTopLeft(keyboard);
+      await tester.tap(find.text('surowce'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.element(keyboard), same(keypad));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(keyboard), keypadPosition);
+      expect(currencies.baseCurrency?.codeIso, 'XAU');
+      await tester.tap(key('2'));
+      expect(currencies.currencyLogic.activeInputDisplay, '2');
+
+      final tabs = find.descendant(
+        of: find.byType(CurrencyPage),
+        matching: find.byType(TabBarView),
+      );
+      await tester.drag(tabs, const Offset(300, 0));
+      await tester.pumpAndSettle();
+      expect(tester.element(keyboard), same(keypad));
+      expect(currencies.baseCurrency?.codeIso, 'USD');
+      expect(currencies.currencyLogic.activeInputDisplay, '5');
+
+      if (SystemHelper.isDesktopSystem) {
+        const channel = MethodChannel('bixcalc/window');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (_) async => null);
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        tester.view.physicalSize = const Size(815, 864);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Pokaż listę walut'));
+        await tester.pumpAndSettle();
+        expect(screen.read<WindowLayoutProvider>().isExpanded, isTrue);
+        expect(tester.getTopLeft(keyboard).dx, closeTo(815 / 2, 0.1));
+        final list = find.ancestor(
+          of: find.byType(CurrencyCard).first,
+          matching: find.byType(ListView),
+        );
+        expect(
+          tester.getBottomRight(list).dy,
+          greaterThan(tester.getTopLeft(keyboard).dy),
+        );
+        final converter = find.byType(CurrencyChoiceDisplay).first;
+        expect(tester.getTopLeft(converter).dx, greaterThan(815 / 2));
+        expect(
+          tester.getBottomRight(converter).dy,
+          lessThan(tester.getTopLeft(keyboard).dy),
+        );
+
+        final expandedKeypad = tester.element(keyboard);
+        for (final (tab, code) in [
+          ('surowce', 'XAU'),
+          ('kryptowaluty', 'BTC'),
+        ]) {
+          await tester.tap(find.text(tab));
+          await tester.pumpAndSettle();
+          expect(tester.element(keyboard), same(expandedKeypad));
+          final card = tester.widget<CurrencyCard>(
+            find.byType(CurrencyCard).first,
+          );
+          expect(card.currency.codeIso, code);
+          expect(tester.getTopLeft(converter).dx, greaterThan(815 / 2));
+        }
+      }
+    },
+  );
+
+  testWidgets('shows metal and crypto images in their shared converters', (
     tester,
   ) async {
     final app = await _prepareApp(tester);
@@ -182,50 +270,35 @@ void main() {
 
     final screen = tester.element(find.byType(MainScreen));
     final currencies = await _loadCurrencies(tester, screen);
-    expect(currencies.currencies, isNotEmpty);
-
-    final keyboard = find.byType(CalculatorKeyboard);
-    Finder key(String label) =>
-        find.descendant(of: keyboard, matching: find.text(label));
-
-    await tester.tap(key('5'));
-    await tester.tap(key('M+'));
     await tester.tap(find.byTooltip('waluty'));
     await tester.pumpAndSettle();
-    await tester.tap(key('MR'));
-    expect(currencies.currencyLogic.activeInputDisplay, '5');
 
-    await tester.tap(find.text('surowce'));
-    await tester.pumpAndSettle();
-    expect(keyboard, findsNothing);
-
-    final tabs = find.descendant(
-      of: find.byType(CurrencyPage),
-      matching: find.byType(TabBarView),
-    );
-    await tester.drag(tabs, const Offset(300, 0));
-    await tester.pumpAndSettle();
-    expect(keyboard, findsOneWidget);
-
-    if (SystemHelper.isDesktopSystem) {
-      const channel = MethodChannel('bixcalc/window');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (_) async => null);
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      tester.view.physicalSize = const Size(815, 864);
+    for (final (tab, code, asset) in [
+      ('surowce', 'XAU', 'assets/data/metals_img/Au — złoto.png'),
+      ('kryptowaluty', 'BTC', 'assets/data/crypto_img/Bitcoin.png'),
+    ]) {
+      final tabLabel = find.text(tab);
+      await tester.ensureVisible(tabLabel);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Pokaż listę walut'));
+      await tester.tap(tabLabel);
       await tester.pumpAndSettle();
-      expect(screen.read<WindowLayoutProvider>().isExpanded, isTrue);
-      expect(tester.getTopLeft(keyboard).dx, closeTo(815 / 2, 0.1));
-      final list = find.ancestor(
-        of: find.byType(CurrencyCard).first,
-        matching: find.byType(ListView),
+
+      final displays = find.byType(CurrencyChoiceDisplay);
+      expect(displays, findsNWidgets(2));
+      final image = find.descendant(
+        of: displays.first,
+        matching: find.byType(Image),
       );
-      expect(
-        tester.getBottomRight(list).dy,
-        greaterThan(tester.getTopLeft(keyboard).dy),
-      );
+      expect(tester.widget<Image>(image).image, isA<AssetImage>());
+      final imageAsset = tester.widget<Image>(image).image as AssetImage;
+      expect(imageAsset.assetName, asset);
+      final bytes = await tester.runAsync(() => rootBundle.load(asset));
+      expect(bytes?.lengthInBytes, greaterThan(0));
+
+      expect(currencies.baseCurrency?.codeIso, code);
+      expect(tester.getTopLeft(image).dx, 16);
+      expect(find.byIcon(BixCalcIcons.arrow_up), findsOneWidget);
+      expect(find.byIcon(BixCalcIcons.arrow_down), findsOneWidget);
     }
   });
 

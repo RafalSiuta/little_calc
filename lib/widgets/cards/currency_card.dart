@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/internationalization/i18n_extension.dart';
 import '../../models/currency_model/currency.dart';
+import '../../utils/custom_icons/bixcalc_icons.dart';
 import '../../utils/styles/theme.dart';
 import '../displays/currency_choice_display.dart';
 
@@ -37,84 +38,97 @@ class _CurrencyCardState extends State<CurrencyCard> {
         values.last.numericValue >= values[values.length - 2].numericValue;
     final valueColor = isRising ? theme.accent : theme.error;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: widget.onTap,
-        onHover: (hovered) => setState(() => _isHovered = hovered),
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        child: Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 82, maxWidth: 406),
-          padding: EdgeInsets.symmetric(
-            horizontal: theme.paddingSmall,
-            vertical: theme.basePadding,
-          ),
-          decoration: BoxDecoration(
-            color: _isHovered ? theme.accentFill : Colors.transparent,
-            border: Border(
-              bottom: BorderSide(
-                color: widget.isActive
-                    ? theme.accent
-                    : _isHovered
-                    ? Colors.transparent
-                    : theme.borderDark,
-                width: theme.borderThickness,
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onTap,
+          onHover: (hovered) => setState(() => _isHovered = hovered),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          child: Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 82, maxWidth: 406),
+            padding: EdgeInsets.symmetric(vertical: theme.basePadding),
+            decoration: BoxDecoration(
+              color: _isHovered ? theme.accentFill : Colors.transparent,
+              border: Border(
+                bottom: BorderSide(
+                  color: widget.isActive
+                      ? theme.accent
+                      : _isHovered
+                      ? Colors.transparent
+                      : theme.borderDark,
+                  width: theme.borderThickness,
+                ),
               ),
             ),
-            borderRadius: widget.isActive
-                ? null
-                : BorderRadius.circular(theme.itemSpacing),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: _CurrencyCardLabel(
-                  currency: widget.currency,
-                  isActive: widget.isActive,
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: theme.basePadding),
-                  child: SizedBox(
-                    height: 33,
-                    child: _CurrencyChart(values: values, color: valueColor),
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth / 3,
+                    ),
+                    child: _CurrencyCardLabel(
+                      currency: widget.currency,
+                      showDropdown: widget.isActive || _isHovered,
+                    ),
                   ),
-                ),
-              ),
-              Expanded(
-                flex: 4,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          '${widget.currency.symbol} ${widget.value}',
-                          style: theme.numButtonNumberTextStyle.copyWith(
+                  if (!hasTrend)
+                    const Spacer()
+                  else
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: theme.basePadding,
+                        ),
+                        child: SizedBox(
+                          height: 33,
+                          child: _CurrencyChart(
+                            values: values,
                             color: valueColor,
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 5),
-                    if (hasTrend)
-                      Icon(
-                        isRising ? Icons.arrow_upward : Icons.arrow_downward,
-                        color: valueColor,
-                        size: 24,
-                      ),
-                  ],
-                ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.45,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      spacing: 5,
+                      children: [
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              '${widget.currency.symbol} ${widget.value}',
+                              style: theme.numButtonNumberTextStyle.copyWith(
+                                color: valueColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (hasTrend)
+                          Icon(
+                            isRising
+                                ? BixCalcIcons.arrow_up
+                                : BixCalcIcons.arrow_down,
+                            color: theme.unselected,
+                            size: 24,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -123,9 +137,12 @@ class _CurrencyCardState extends State<CurrencyCard> {
 }
 
 class _CurrencyCardLabel extends StatelessWidget {
-  const _CurrencyCardLabel({required this.currency, required this.isActive});
+  const _CurrencyCardLabel({
+    required this.currency,
+    required this.showDropdown,
+  });
   final Currency currency;
-  final bool isActive;
+  final bool showDropdown;
 
   @override
   Widget build(BuildContext context) {
@@ -134,8 +151,11 @@ class _CurrencyCardLabel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
+      spacing: 5,
       children: [
         Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 5,
           children: [
             CurrencyFlag(currency: currency),
             Flexible(
@@ -149,11 +169,10 @@ class _CurrencyCardLabel extends StatelessWidget {
                 ),
               ),
             ),
-            if (isActive)
+            if (showDropdown)
               Icon(Icons.arrow_drop_down, color: theme.text, size: 24),
           ],
         ),
-        const SizedBox(height: 3),
         Text(
           context.tr(
             'currency.names.${currency.codeIso}',
@@ -161,45 +180,11 @@ class _CurrencyCardLabel extends StatelessWidget {
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.numButtonNumberTextStyle.copyWith(
-            color: theme.text,
-            fontSize: 10.32,
-          ),
+          style: theme.displaySmallTextStyle.copyWith(color: theme.text),
         ),
-        if (currency.effectiveDate != null)
-          Tooltip(
-            message: rateDetails(context, currency),
-            child: Text(
-              rateDetails(context, currency),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ),
       ],
     );
   }
-}
-
-String rateDetails(
-  BuildContext context,
-  Currency instrument, {
-  Currency? dependency,
-}) {
-  final date = instrument.effectiveDate;
-  final provider = switch (instrument.rateProvider) {
-    'nbp' => 'NBP',
-    'frankfurter' => 'Frankfurter',
-    _ => null,
-  };
-  return [
-    if (date != null) date,
-    if (provider != null) provider,
-    if (dependency?.effectiveDate != null && dependency!.effectiveDate != date)
-      '${dependency.codeIso} ${dependency.effectiveDate}',
-    if (instrument.isStale || (dependency?.isStale ?? false))
-      context.tr('rates.stale'),
-  ].join(' · ');
 }
 
 class _CurrencyChart extends StatelessWidget {

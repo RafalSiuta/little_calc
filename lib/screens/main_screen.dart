@@ -54,16 +54,6 @@ class _MainScreenState extends State<MainScreen>
   ScreenModel? _outgoingPage;
   final Set<ScreenModel> _expandedMobilePages = {};
   bool _showHyperbolicFunctions = false;
-  int _lastCurrencyTab = 0;
-  int? _currencyTab = 0;
-
-  void _onCurrencyTabChanged(int? index) {
-    if (_currentPage != ScreenModel.currencies || _currencyTab == index) return;
-    setState(() {
-      _currencyTab = index;
-      if (index != null) _lastCurrencyTab = index;
-    });
-  }
 
   bool get _keyboardIsLocked => _outgoingPage != null;
 
@@ -99,7 +89,6 @@ class _MainScreenState extends State<MainScreen>
       _requestedPage = page;
       _outgoingPage = _currentPage;
       _currentPage = page;
-      if (page == ScreenModel.currencies) _currencyTab = _lastCurrencyTab;
     });
     _transition.duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -144,13 +133,13 @@ class _MainScreenState extends State<MainScreen>
     return switch (page) {
       ScreenModel.calculator =>
         isExpanded ? _KeyboardLayout.scientific : _KeyboardLayout.compact,
-      ScreenModel.currencies
-          when _currencyTab != 0 ||
-              context.read<CurrenciesProvider>().instruments.isEmpty =>
-        _KeyboardLayout.hidden,
       ScreenModel.units ||
       ScreenModel.currencies when !isExpanded => _KeyboardLayout.compact,
-      ScreenModel.units || ScreenModel.currencies =>
+      ScreenModel.currencies =>
+        SystemHelper.isMobileSystem
+            ? _KeyboardLayout.compact
+            : _KeyboardLayout.desktopConverter,
+      ScreenModel.units =>
         SystemHelper.isMobileSystem
             ? _KeyboardLayout.hidden
             : _KeyboardLayout.desktopConverter,
@@ -188,8 +177,11 @@ class _MainScreenState extends State<MainScreen>
           logic.handleKeyPress,
         );
       case ScreenModel.currencies:
-        if (_currencyTab != 0) return;
         final logic = context.read<CurrenciesProvider>().currencyLogic;
+        if (logic.baseCurrency?.isAvailable != true ||
+            logic.targetCurrency?.isAvailable != true) {
+          return;
+        }
         _applyKey(
           key,
           logic.memoryValue,
@@ -237,8 +229,6 @@ class _MainScreenState extends State<MainScreen>
         isExpanded: isExpanded,
         keyboardHeight: keyboard.height,
         onToggleLayout: toggleLayout,
-        initialTab: _lastCurrencyTab,
-        onTabChanged: _onCurrencyTabChanged,
       ),
       ScreenModel.settings => const SetsPage(),
     };
@@ -322,9 +312,6 @@ class _MainScreenState extends State<MainScreen>
     final themeSettings = context.watch<ThemeSettingsProvider>();
     final calcTheme = context.calcTheme;
     final outgoingPage = _outgoingPage;
-    context.select<CurrenciesProvider, bool>(
-      (provider) => provider.instruments.isNotEmpty,
-    );
     final keyboard = _keyboardLayout(_currentPage, windowLayout);
     final outgoingKeyboard = outgoingPage == null
         ? keyboard

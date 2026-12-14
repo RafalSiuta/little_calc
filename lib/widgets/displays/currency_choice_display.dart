@@ -2,18 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../../utils/internationalization/i18n_extension.dart';
 import '../../models/currency_model/currency.dart';
+import '../../utils/styles/dimensions/dimensions.dart';
 import '../../utils/styles/theme.dart';
 
 class CurrencyChoiceDisplay extends StatefulWidget {
   const CurrencyChoiceDisplay({
     Key? key,
     required this.currency,
-    required this.currencies,
+    this.currencies = const [],
     required this.valueSymbol,
     required this.value,
     required this.label,
-    required this.isActive,
-    required this.onSelected,
+    this.isActive = false,
+    this.onSelected,
     required this.onActivated,
   }) : super(key: key);
 
@@ -23,7 +24,7 @@ class CurrencyChoiceDisplay extends StatefulWidget {
   final String value;
   final String label;
   final bool isActive;
-  final ValueChanged<Currency> onSelected;
+  final ValueChanged<Currency>? onSelected;
   final VoidCallback onActivated;
 
   @override
@@ -36,6 +37,15 @@ class _CurrencyChoiceDisplayState extends State<CurrencyChoiceDisplay> {
   @override
   Widget build(BuildContext context) {
     final theme = context.calcTheme;
+    final canChoose = widget.isActive && widget.onSelected != null;
+    final valueStyle = theme.numButtonNumberTextStyle.copyWith(
+      color: widget.isActive ? theme.accent : theme.accent2,
+    );
+    final choice = _CurrencyChoice(
+      currency: widget.currency,
+      label: widget.label,
+      showDropdown: canChoose,
+    );
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -45,15 +55,9 @@ class _CurrencyChoiceDisplayState extends State<CurrencyChoiceDisplay> {
         highlightColor: Colors.transparent,
         hoverColor: Colors.transparent,
         child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: theme.itemSpacing,
-            vertical: 10,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             color: _isHovered ? theme.accentFill : Colors.transparent,
-            borderRadius: widget.isActive
-                ? null
-                : BorderRadius.circular(theme.itemSpacing),
             border: widget.isActive
                 ? Border(
                     bottom: BorderSide(
@@ -64,67 +68,66 @@ class _CurrencyChoiceDisplayState extends State<CurrencyChoiceDisplay> {
                 : null,
           ),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              PopupMenuButton<Currency>(
-                color: theme.background,
-                tooltip: context.tr('actions.choose_currency'),
-                onSelected: widget.onSelected,
-                itemBuilder: (context) => [
-                  for (final item in widget.currencies)
-                    PopupMenuItem<Currency>(
-                      value: item,
-                      child: Row(
-                        children: [
-                          CurrencyFlag(currency: item),
-                          const SizedBox(width: 8),
-                          Text(
-                            item.codeIso,
-                            style: theme.settingsCardTextStyle,
-                          ),
-                          Expanded(
-                            child: Text(
-                              context.tr(
-                                'currency.countries.${item.codeIso}',
-                                fallback: item.countryName,
+              if (!canChoose)
+                Flexible(child: choice)
+              else
+                Flexible(
+                  child: PopupMenuButton<Currency>(
+                    color: theme.background,
+                    tooltip: context.tr('actions.choose_currency'),
+                    onSelected: widget.onSelected,
+                    itemBuilder: (context) => [
+                      for (final item in widget.currencies)
+                        PopupMenuItem<Currency>(
+                          value: item,
+                          child: Row(
+                            children: [
+                              CurrencyFlag(currency: item),
+                              const SizedBox(width: 8),
+                              Text(
+                                item.codeIso,
+                                style: theme.settingsCardTextStyle,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.settingsCardValueTextStyle,
-                            ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  context.tr(
+                                    'currency.countries.${item.codeIso}',
+                                    fallback: item.countryName,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.settingsCardValueTextStyle,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                ],
-                child: _CurrencyChoice(
-                  currency: widget.currency,
-                  label: widget.label,
+                        ),
+                    ],
+                    child: choice,
+                  ),
                 ),
-              ),
               const SizedBox(width: 10),
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        widget.value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: theme.displayMidTextStyle.copyWith(
-                          color: widget.isActive ? theme.accent : theme.text,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    spacing: 10,
+                    children: [
+                      Text(widget.value, maxLines: 1, style: valueStyle, textAlign: TextAlign.end,),
+                      if (widget.valueSymbol.isNotEmpty)
+                        Text(
+                          widget.valueSymbol,
+                          maxLines: 1,
+                          style: valueStyle, textAlign: TextAlign.end
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      widget.valueSymbol,
-                      style: theme.displayMidTextStyle.copyWith(
-                        color: widget.isActive ? theme.accent : theme.text,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -145,31 +148,53 @@ class CurrencyFlag extends StatelessWidget {
   final Currency currency;
   final double width;
   final double height;
+
+  static const _metalImages = {
+    'XAG': 'Ag — srebro',
+    'XAU': 'Au — złoto',
+    'XCU': 'Cu — miedź',
+    'XPD': 'Pd — palladium',
+    'XPT': 'Pt — platyna',
+    'XTI': 'Ti — tytan',
+  };
+
+  static const _cryptoImages = {
+    'BTC': 'Bitcoin',
+    'ETH': 'Ethereum',
+    'LTC': 'Litecoin',
+    'SOL': 'Solana',
+    'USDT': 'Tether',
+  };
+
   @override
   Widget build(BuildContext context) {
     final theme = context.calcTheme;
-    if (currency.category != 'currency') {
+    final metal = _metalImages[currency.codeIso];
+    final asset = switch (currency.category) {
+      'metal' => metal == null ? '' : 'metals_img/$metal.png',
+      'crypto' =>
+        'crypto_img/${_cryptoImages[currency.codeIso] ?? 'Altcoin'}.png',
+      _ => currency.flagImg,
+    };
+    final isFlag = currency.category == 'currency';
+
+    if (!isFlag) {
       return SizedBox(
         width: width,
         height: height,
-        child: Icon(
-          currency.category == 'metal'
-              ? Icons.diamond_outlined
-              : Icons.currency_bitcoin,
-          size: height,
-          color: theme.text,
-        ),
+        child: asset.isEmpty
+            ? Icon(Icons.diamond_outlined, size: height, color: theme.text)
+            : Image.asset('assets/data/$asset', fit: BoxFit.contain),
       );
     }
-    if (currency.flagImg.isEmpty) return SizedBox(width: width, height: height);
+    if (asset.isEmpty) return SizedBox(width: width, height: height);
     return Container(
       width: width,
       height: height,
-      margin: const EdgeInsets.only(right: 2),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: theme.unselected),
       child: Image.asset(
-        'assets/data/${currency.flagImg}',
+        'assets/data/$asset',
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => ColoredBox(color: theme.unselected),
       ),
@@ -178,9 +203,14 @@ class CurrencyFlag extends StatelessWidget {
 }
 
 class _CurrencyChoice extends StatelessWidget {
-  const _CurrencyChoice({required this.currency, required this.label});
+  const _CurrencyChoice({
+    required this.currency,
+    required this.label,
+    required this.showDropdown,
+  });
   final Currency currency;
   final String label;
+  final bool showDropdown;
   @override
   Widget build(BuildContext context) {
     final theme = context.calcTheme;
@@ -193,22 +223,32 @@ class _CurrencyChoice extends StatelessWidget {
           children: [
             CurrencyFlag(currency: currency),
             const SizedBox(width: 5),
-            Text(
-              currency.codeIso,
-              style: theme.numButtonNumberTextStyle.copyWith(color: theme.text),
+            Flexible(
+              child: Text(
+                currency.codeIso,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.displaySmallTextStyle.copyWith(
+                  color: theme.text,
+                  fontSize: theme.numButtonNumberTextStyle.fontSize,
+                ),
+              ),
             ),
-            const SizedBox(width: 5),
-            Icon(Icons.arrow_drop_down, color: theme.text, size: 24),
+            if (showDropdown) ...[
+              const SizedBox(width: 5),
+              Icon(
+                Icons.arrow_drop_down,
+                color: theme.text,
+                size: AppDimens.baseIconSize,
+              ),
+            ],
           ],
         ),
         Text(
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.numButtonNumberTextStyle.copyWith(
-            color: theme.text,
-            fontSize: 10.32,
-          ),
+          style: theme.displaySmallTextStyle.copyWith(color: theme.text),
         ),
       ],
     );

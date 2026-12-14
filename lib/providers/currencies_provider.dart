@@ -10,7 +10,9 @@ class CurrenciesProvider extends ChangeNotifier {
   CurrenciesProvider({http.Client? client, Uri? snapshotUri})
     : _client = client ?? http.Client(),
       _snapshotUri = snapshotUri ?? _defaultSnapshotUri() {
-    currencyLogic.addListener(_handleCurrencyLogicChange);
+    for (final logic in _converters.values) {
+      logic.addListener(notifyListeners);
+    }
     loadCurrencies();
   }
 
@@ -33,11 +35,23 @@ class CurrenciesProvider extends ChangeNotifier {
   }
 
   static const List<int> supportedCurrencyDecimalPlaces = [2, 3, 4];
-  final CurrencyLogic currencyLogic = CurrencyLogic();
+  final _converters = {
+    for (final category in CurrencyCategory.values) category: CurrencyLogic(),
+  };
+  CurrencyCategory _conversionCategory = CurrencyCategory.currency;
+
+  CurrencyCategory get conversionCategory => _conversionCategory;
+  CurrencyLogic get currencyLogic => converterFor(_conversionCategory);
+  CurrencyLogic converterFor(CurrencyCategory category) =>
+      _converters[category]!;
+
+  void selectConversionCategory(CurrencyCategory category) {
+    if (category == _conversionCategory) return;
+    _conversionCategory = category;
+    notifyListeners();
+  }
 
   List<Currency> _instruments = [];
-  Currency? _baseCurrency;
-  Currency? _targetCurrency;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -51,8 +65,16 @@ class CurrenciesProvider extends ChangeNotifier {
   Currency? get displayCurrency => findByCodeIso(_displayCurrencyCode);
 
   Future<void> setDisplayCurrency(String code) async {
-    if (!currencies.any((item) => item.codeIso == code)) return;
+    final target = findByCodeIso(code);
+    if (target?.category != CurrencyCategory.currency.name) return;
+    final previous = _displayCurrencyCode;
     _displayCurrencyCode = code;
+    for (final category in [CurrencyCategory.metal, CurrencyCategory.crypto]) {
+      final logic = converterFor(category);
+      if (logic.targetCurrency?.codeIso == previous) {
+        logic.updateCurrencies(base: logic.baseCurrency, target: target);
+      }
+    }
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_displayCurrencyKey, code);
@@ -70,8 +92,8 @@ class CurrenciesProvider extends ChangeNotifier {
         '—';
   }
 
-  Currency? get baseCurrency => _baseCurrency;
-  Currency? get targetCurrency => _targetCurrency;
+  Currency? get baseCurrency => currencyLogic.baseCurrency;
+  Currency? get targetCurrency => currencyLogic.targetCurrency;
   CurrencyActiveDisplay get isActiveDisplay => currencyLogic.activeDisplay;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -157,51 +179,33 @@ class CurrenciesProvider extends ChangeNotifier {
   }
 
   void setBaseCurrency(Currency currency) {
-    if (_baseCurrency?.codeIso == currency.codeIso) {
-      currencyLogic.setActiveDisplay(CurrencyActiveDisplay.base);
-      return;
-    }
-
-    _baseCurrency = currency;
-    _syncCurrencyLogic();
-    currencyLogic.setActiveDisplay(CurrencyActiveDisplay.base);
-    notifyListeners();
+    currencyLogic.setBaseCurrency(currency);
   }
 
   void setTargetCurrency(Currency currency) {
-    if (_targetCurrency?.codeIso == currency.codeIso) {
-      currencyLogic.setActiveDisplay(CurrencyActiveDisplay.target);
-      return;
-    }
-
-    _targetCurrency = currency;
-    _syncCurrencyLogic();
-    currencyLogic.setActiveDisplay(CurrencyActiveDisplay.target);
-    notifyListeners();
+    currencyLogic.setTargetCurrency(currency);
   }
 
   void swapCurrencies() {
-    final base = _baseCurrency;
-    final target = _targetCurrency;
+    final base = baseCurrency;
+    final target = targetCurrency;
     if (base == null || target == null) {
       return;
     }
 
-    _baseCurrency = target;
-    _targetCurrency = base;
-    _syncCurrencyLogic();
-    notifyListeners();
+    currencyLogic.updateCurrencies(base: target, target: base);
   }
 
   void toggleActiveDisplay({required bool next}) {
     currencyLogic.toggleActiveDisplay(next: next);
   }
 
-  String valueForCurrency(Currency currency) {
-    final source = currencyLogic.activeCurrency;
+  String valueForCurrency(Currency currency, {CurrencyCategory? category}) {
+    final logic = converterFor(category ?? _conversionCategory);
+    final source = logic.activeCurrency;
     if (source == null) return '—';
     return CurrencyLogic.conversion.convert(
-          currencyLogic.activeInputDisplay,
+          logic.activeInputDisplay,
           source,
           currency,
           decimalPlaces: currencyDecimalPlaces(),
@@ -210,17 +214,10 @@ class CurrenciesProvider extends ChangeNotifier {
         '—';
   }
 
-  Currency? get selectedCurrency =>
-      currencyLogic.activeDisplay == CurrencyActiveDisplay.target
-      ? _targetCurrency
-      : _baseCurrency;
+  Currency? get selectedCurrency => currencyLogic.activeCurrency;
 
   void selectCurrency(Currency currency) {
-    if (currencyLogic.activeDisplay == CurrencyActiveDisplay.target) {
-      setTargetCurrency(currency);
-    } else {
-      setBaseCurrency(currency);
-    }
+    currencyLogic.selectCurrency(currency);
   }
 
   Currency? findByCodeIso(String codeIso) {
@@ -235,31 +232,26 @@ class CurrenciesProvider extends ChangeNotifier {
 
   void _setCurrencies(List<Currency> currencies) {
     if (_disposed) return;
-    final oldBase = _baseCurrency?.codeIso;
-    final oldTarget = _targetCurrency?.codeIso;
     _instruments = List.unmodifiable(currencies);
-    _baseCurrency =
-        (oldBase == null ? null : findByCodeIso(oldBase)) ??
-        findByCodeIso('USD') ??
-        findByCodeIso('PLN');
-    _targetCurrency =
-        (oldTarget == null ? null : findByCodeIso(oldTarget)) ??
-        findByCodeIso('PLN');
-    _syncCurrencyLogic();
-    notifyListeners();
-  }
-
-  void _syncCurrencyLogic() {
-    final base = _baseCurrency;
-    final target = _targetCurrency;
-    if (base == null || target == null) {
-      return;
+    final available = instruments;
+    final byCode = {for (final item in available) item.codeIso: item};
+    final pln = byCode['PLN'];
+    for (final entry in _converters.entries) {
+      final category = entry.key;
+      final logic = entry.value;
+      final isCurrency = category == CurrencyCategory.currency;
+      final base =
+          byCode[logic.baseCurrency?.codeIso] ??
+          (isCurrency
+              ? byCode['USD'] ?? pln
+              : available
+                    .where((item) => item.category == category.name)
+                    .firstOrNull);
+      final target =
+          byCode[logic.targetCurrency?.codeIso] ??
+          (isCurrency ? pln : byCode[_displayCurrencyCode] ?? pln);
+      logic.updateCurrencies(base: base, target: target);
     }
-
-    currencyLogic.updateCurrencies(base: base, target: target);
-  }
-
-  void _handleCurrencyLogicChange() {
     notifyListeners();
   }
 
@@ -267,9 +259,11 @@ class CurrenciesProvider extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _client.close();
-    currencyLogic
-      ..removeListener(_handleCurrencyLogicChange)
-      ..dispose();
+    for (final logic in _converters.values) {
+      logic
+        ..removeListener(notifyListeners)
+        ..dispose();
+    }
     super.dispose();
   }
 }

@@ -52,8 +52,8 @@
     "crypto": "kryptowaluty"
   },
   "currency": {
-    "from": "Z: {currency}",
-    "to": "Na: {currency}",
+    "from": "{currency}",
+    "to": "{currency}",
     "countries": {
       "PLN": "Polska",
       "THB": "Tajlandia",

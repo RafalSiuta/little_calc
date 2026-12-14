@@ -30,6 +30,8 @@ class CurrencyLogic extends ChangeNotifier {
   String? _finalResultValue;
 
   CalculatorLogic get calculator => _calculator;
+  Currency? get baseCurrency => _baseCurrency;
+  Currency? get targetCurrency => _targetCurrency;
   CurrencyActiveDisplay get activeDisplay => _activeDisplay;
   Currency? get activeCurrency => _activeDisplay == CurrencyActiveDisplay.target
       ? _targetCurrency
@@ -132,7 +134,7 @@ class CurrencyLogic extends ChangeNotifier {
     return '1 ${base.codeIso} = $displayedRate ${target.codeIso}';
   }
 
-  void updateCurrencies({required Currency base, required Currency target}) {
+  void updateCurrencies({required Currency? base, required Currency? target}) {
     final didChange = _baseCurrency != base || _targetCurrency != target;
     if (didChange) _finalResultValue = null;
 
@@ -141,6 +143,28 @@ class CurrencyLogic extends ChangeNotifier {
 
     if (didChange) {
       notifyListeners();
+    }
+  }
+
+  void setBaseCurrency(Currency currency) {
+    if (_baseCurrency?.codeIso != currency.codeIso) {
+      updateCurrencies(base: currency, target: _targetCurrency);
+    }
+    setActiveDisplay(CurrencyActiveDisplay.base);
+  }
+
+  void setTargetCurrency(Currency currency) {
+    if (_targetCurrency?.codeIso != currency.codeIso) {
+      updateCurrencies(base: _baseCurrency, target: currency);
+    }
+    setActiveDisplay(CurrencyActiveDisplay.target);
+  }
+
+  void selectCurrency(Currency currency) {
+    if (_activeDisplay == CurrencyActiveDisplay.target) {
+      setTargetCurrency(currency);
+    } else {
+      setBaseCurrency(currency);
     }
   }
 

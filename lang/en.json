@@ -52,8 +52,8 @@
     "crypto": "crypto"
   },
   "currency": {
-    "from": "From: {currency}",
-    "to": "To: {currency}",
+    "from": "{currency}",
+    "to": "{currency}",
     "countries": {
       "PLN": "Poland",
       "THB": "Thailand",

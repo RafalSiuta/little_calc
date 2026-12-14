@@ -1,3 +1,5 @@
+enum CurrencyCategory { currency, metal, crypto }
+
 class Currency {
   const Currency({
     required this.id,
